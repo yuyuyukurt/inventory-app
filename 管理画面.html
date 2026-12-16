@@ -115,6 +115,7 @@
         <table id="detailTable">
           <thead>
             <tr>
+              <th>No.</th>
               <th>棚卸日</th>
               <th>エリア</th>
               <th>品番</th>
@@ -201,8 +202,9 @@ function renderDetail() {
   }
   tbody.innerHTML = allData.map(r => `
     <tr>
+      <td>${r.seq_no || ''}</td>
       <td>${r.session_name || ''}</td>
-      <td>${getAreaName(r.area_id)}</td>
+      <td>${r.area_name || getAreaName(r.area_id)}</td>
       <td>${r.item_code || ''}</td>
       <td>${r.item_name || ''}</td>
       <td>${r.unit || ''}</td>
@@ -294,11 +296,12 @@ function downloadExcel() {
   const wb = XLSX.utils.book_new();
 
   // ===== 明細シート =====
-  const detailRows = [['棚卸日', 'エリア', '品番', '品名', '単位', '数量', '担当者', '登録時刻']];
+  const detailRows = [['No.', '棚卸日', 'エリア', '品番', '品名', '単位', '数量', '担当者', '登録時刻']];
   allData.forEach(r => {
     detailRows.push([
+      r.seq_no || '',
       r.session_name || '',
-      getAreaName(r.area_id),
+      r.area_name || getAreaName(r.area_id),
       r.item_code || '',
       r.item_name || '',
       r.unit || '',
