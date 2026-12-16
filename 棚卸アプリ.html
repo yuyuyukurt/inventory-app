@@ -141,6 +141,7 @@ let currentWorker = null;
 let currentArea = null;
 let currentSession = '';
 let currentItem = null;
+let currentSeqNo = '';
 let scanner = null;
 let scannerActive = false;
 
@@ -275,8 +276,17 @@ function lookupManual() {
   lookupItem(code);
 }
 
-async function lookupItem(code) {
+async function lookupItem(rawCode) {
+  // 通し番号,品番 の形式に対応
+  let seqNo = '';
+  let code = rawCode;
+  if (rawCode.includes(',')) {
+    const parts = rawCode.split(',');
+    seqNo = parts[0].trim();
+    code = parts[1].trim();
+  }
   document.getElementById('manualCode').value = code;
+  currentSeqNo = seqNo;
 
   // ローカルキャッシュから検索
   const cached = localStorage.getItem('items_cache');
@@ -291,7 +301,7 @@ async function lookupItem(code) {
 
   currentItem = item || { item_code: code, item_name: '（マスタ未登録）', unit: '' };
 
-  document.getElementById('scannedCode').textContent = currentItem.item_code;
+  document.getElementById('scannedCode').textContent = currentItem.item_code + (seqNo ? '　No.' + seqNo : '');
   document.getElementById('scannedName').textContent = currentItem.item_name;
   document.getElementById('scannedUnit').textContent = currentItem.unit ? '単位: ' + currentItem.unit : '';
   document.getElementById('itemInfo').style.display = 'block';
@@ -320,6 +330,7 @@ async function saveRecord() {
     area_name: currentArea.name,
     worker_id: currentWorker.id ? parseInt(currentWorker.id) : null,
     worker_name: currentWorker.name,
+    seq_no: currentSeqNo,
     session_name: currentSession,
     note: '',
     created_at: new Date().toISOString(),
@@ -355,6 +366,7 @@ async function syncRecord(record) {
       area_name: record.area_name,
       worker_id: record.worker_id,
       worker_name: record.worker_name,
+      seq_no: record.seq_no || null,
       session_name: record.session_name,
       note: record.note,
       created_at: record.created_at
