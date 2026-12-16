@@ -273,7 +273,8 @@ function stopScanner() {
 function lookupManual() {
   const code = document.getElementById('manualCode').value.trim();
   if (!code) { alert('品番を入力してください'); return; }
-  lookupItem(code);
+  const savedSeqNo = currentSeqNo;
+  lookupItem(code).then(() => { currentSeqNo = savedSeqNo; });
 }
 
 async function lookupItem(rawCode) {
