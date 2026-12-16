@@ -270,11 +270,12 @@ function stopScanner() {
   }
 }
 
-function lookupManual() {
+async function lookupManual() {
   const code = document.getElementById('manualCode').value.trim();
   if (!code) { alert('品番を入力してください'); return; }
   const savedSeqNo = currentSeqNo;
-  lookupItem(code).then(() => { currentSeqNo = savedSeqNo; });
+  await lookupItem(code);
+  if (savedSeqNo) currentSeqNo = savedSeqNo;
 }
 
 async function lookupItem(rawCode) {
