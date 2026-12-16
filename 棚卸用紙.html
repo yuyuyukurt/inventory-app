@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>棚卸用紙印刷</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; background: #f0f0f0; padding: 20px; }
+    h1 { font-size: 20px; margin-bottom: 20px; color: #333; }
+    .card { background: white; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); max-width: 700px; }
+    .input-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .input-item { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 150px; }
+    label { font-size: 13px; color: #666; }
+    input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+    button { padding: 10px 20px; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; margin-right: 8px; margin-bottom: 8px; }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-success { background: #16a34a; color: white; }
+    .btn-red { background: #ef4444; color: white; }
+    .drop-zone { border: 2px dashed #2563eb; border-radius: 8px; padding: 16px; text-align: center; color: #2563eb; cursor: pointer; background: #f8faff; margin-top: 12px; }
+    .labels-area { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
+
+    /* 共通ラベル */
+    .sheet-label {
+      width: 100mm;
+      border: 1.5px solid #333;
+      background: white;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .sheet-header {
+      background: #1a3a6b;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      padding: 4px 10px;
+      letter-spacing: 2px;
+    }
+
+    /* QRあり */
+    .qr-body { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+    .qr-body canvas { width: 34mm !important; height: 34mm !important; flex-shrink: 0; }
+    .qr-text { flex: 1; overflow: hidden; }
+    .qr-code { font-size: 13px; color: #555; word-break: break-all; padding-bottom: 3px; border-bottom: 1px solid #ccc; margin-bottom: 3px; }
+    .qr-name { font-size: 15px; font-weight: bold; color: #111; padding-bottom: 3px; border-bottom: 1px solid #ccc; margin-bottom: 4px; }
+
+    /* QRなし手書き */
+    .hand-body { padding: 8px 10px; }
+    .hand-row { display: flex; align-items: center; margin-bottom: 7px; font-size: 12px; color: #333; }
+    .hand-row-label { white-space: nowrap; min-width: 48px; }
+    .hand-line { flex: 1; border-bottom: 1.5px solid #333; height: 16px; margin-left: 4px; }
+
+    /* 共通記入欄 */
+    .write-row { font-size: 11px; color: #333; margin-top: 4px; display: flex; align-items: center; }
+    .write-box { display: inline-block; border-bottom: 1.5px solid #333; flex: 1; margin-left: 4px; height: 13px; }
+    .write-box-auto { display: inline-block; margin-left: 4px; font-size: 11px; color: #555; flex: 1; }
+    .sign-row { display: flex; align-items: flex-end; margin-top: 4px; gap: 4px; }
+    .sign-label { font-size: 11px; color: #333; white-space: nowrap; }
+    .sign-box { flex: 1; border: 1px solid #bbb; height: 20px; border-radius: 2px; }
+
+    @media print {
+      body { background: white; padding: 5mm; }
+      .card { display: none; }
+      .labels-area { gap: 4px; }
+    }
+  </style>
+</head>
+<body>
+
+<h1>棚卸用紙印刷</h1>
+
+<div class="card">
+  <p style="font-size:13px; color:#555; margin-bottom:12px;">品番があればQRコード付き、なければ手書き用紙として連番で生成します。</p>
+
+  <div class="input-row">
+    <div class="input-item" style="max-width:130px;">
+      <label>開始番号</label>
+      <input type="number" id="inStart" value="1" min="1">
+    </div>
+    <div class="input-item" style="max-width:130px;">
+      <label>手書き枚数（追加）</label>
+      <input type="number" id="inHandCount" value="10" min="0">
+    </div>
+  </div>
+
+  <div style="margin-bottom:12px;">
+    <div class="drop-zone" ondragover="event.preventDefault()" ondrop="handleDrop(event)" onclick="document.getElementById('fileInput').click()">
+      📂 品番リスト（Excel）をここにドロップ<br>
+      <small style="color:#888;">A列：品番　B列：品名</small>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this.files[0])">
+  </div>
+
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <button class="btn-primary" onclick="addHandOnly()">手書き用紙だけ追加</button>
+    <button class="btn-success" onclick="window.print()">印刷する</button>
+    <button class="btn-red" onclick="document.getElementById('labelsArea').innerHTML=''; labelCounter=0;">クリア</button>
+  </div>
+</div>
+
+<div class="labels-area" id="labelsArea"></div>
+
+<script>
+let labelCounter = 0;
+
+function getToday() {
+  return new Date().toLocaleDateString('ja-JP', {year:'numeric', month:'2-digit', day:'2-digit'});
+}
+
+function getNo() {
+  const start = parseInt(document.getElementById('inStart').value) || 1;
+  return String(start + labelCounter - 1).padStart(3, '0');
+}
+
+function addQRLabel(code, name) {
+  labelCounter++;
+  const no = String(parseInt(document.getElementById('inStart').value) + labelCounter - 2).padStart(3, '0');
+  const id = 'qr_' + labelCounter;
+  const today = getToday();
+
+  const div = document.createElement('div');
+  div.className = 'sheet-label';
+  div.innerHTML = `
+    <div class="sheet-header">No.${no}</div>
+    <div class="qr-body">
+      <div id="${id}"></div>
+      <div class="qr-text">
+        <div class="qr-code">${code}</div>
+        <div class="qr-name">${name}</div>
+        <div class="write-row">数量　：<span class="write-box"></span></div>
+        <div class="write-row">棚卸日：<span class="write-box-auto">${today}</span></div>
+        <div class="sign-row"><span class="sign-label">担当者</span><span class="sign-box"></span></div>
+        <div class="sign-row"><span class="sign-label">確認者</span><span class="sign-box"></span></div>
+      </div>
+    </div>
+  `;
+  document.getElementById('labelsArea').appendChild(div);
+
+  new QRCode(document.getElementById(id), {
+    text: no + ',' + code,
+    width: 128,
+    height: 128,
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+function addHandLabel() {
+  labelCounter++;
+  const no = String(parseInt(document.getElementById('inStart').value) + labelCounter - 2).padStart(3, '0');
+  const id = 'qr_hand_' + labelCounter;
+  const today = getToday();
+
+  const div = document.createElement('div');
+  div.className = 'sheet-label';
+  div.innerHTML = `
+    <div class="sheet-header">No.${no}</div>
+    <div class="qr-body">
+      <div id="${id}"></div>
+      <div class="qr-text">
+        <div class="hand-row"><span class="hand-row-label">品番</span><span class="hand-line"></span></div>
+        <div class="hand-row"><span class="hand-row-label">品名</span><span class="hand-line"></span></div>
+        <div class="hand-row"><span class="hand-row-label">エリア</span><span class="hand-line"></span></div>
+        <div class="hand-row"><span class="hand-row-label">数量</span><span class="hand-line"></span></div>
+        <div class="write-row">棚卸日：<span class="write-box-auto">${today}</span></div>
+        <div class="sign-row"><span class="sign-label">担当者</span><span class="sign-box"></span></div>
+        <div class="sign-row"><span class="sign-label">確認者</span><span class="sign-box"></span></div>
+      </div>
+    </div>
+  `;
+  document.getElementById('labelsArea').appendChild(div);
+
+  new QRCode(document.getElementById(id), {
+    text: 'NO:' + no,
+    width: 128,
+    height: 128,
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+function addHandOnly() {
+  const count = parseInt(document.getElementById('inHandCount').value) || 10;
+  for (let i = 0; i < count; i++) addHandLabel();
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  handleFile(e.dataTransfer.files[0]);
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'binary' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+
+      let count = 0;
+      rows.forEach((row, i) => {
+        if (i === 0 && isNaN(row[0])) return;
+        const code = String(row[0] || '').trim();
+        const name = String(row[1] || '').trim();
+        if (!code) return;
+        addQRLabel(code, name);
+        count++;
+      });
+
+      const handCount = parseInt(document.getElementById('inHandCount').value) || 0;
+      for (let i = 0; i < handCount; i++) addHandLabel();
+
+      alert(`QRラベル ${count}枚 ＋ 手書き用紙 ${handCount}枚 を生成しました！`);
+    } catch(err) {
+      alert('読み込みエラー：' + err.message);
+    }
+  };
+  reader.readAsBinaryString(file);
+}
+</script>
+</body>
+</html>

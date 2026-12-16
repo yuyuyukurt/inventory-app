@@ -280,7 +280,18 @@ async function lookupItem(rawCode) {
   // 通し番号,品番 の形式に対応
   let seqNo = '';
   let code = rawCode;
-  if (rawCode.includes(',')) {
+  if (rawCode.startsWith('NO:')) {
+    // 手書き用紙（品番なし）→ 通し番号だけ取り出して品番は手入力
+    seqNo = rawCode.replace('NO:', '').trim();
+    code = '';
+    document.getElementById('manualCode').value = '';
+    currentSeqNo = seqNo;
+    currentItem = null;
+    document.getElementById('itemInfo').style.display = 'none';
+    alert('No.' + seqNo + ' の用紙です。\n品番を手入力してください。');
+    document.getElementById('manualCode').focus();
+    return;
+  } else if (rawCode.includes(',')) {
     const parts = rawCode.split(',');
     seqNo = parts[0].trim();
     code = parts[1].trim();
